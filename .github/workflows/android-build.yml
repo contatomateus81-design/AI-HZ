@@ -79,6 +79,7 @@ jobs:
           }
 
       - name: Build Debug APK
+        id: build-debug
         if: github.event_name != 'workflow_dispatch' || inputs.build_type == 'debug' || inputs.build_type == 'both'
         run: |
           if [ -f ./gradlew ]; then
@@ -89,6 +90,7 @@ jobs:
           fi
 
       - name: Build Release APK and AAB
+        id: build-release
         if: github.event_name == 'workflow_dispatch' && (inputs.build_type == 'release' || inputs.build_type == 'both')
         run: |
           if [ -f ./gradlew ]; then
