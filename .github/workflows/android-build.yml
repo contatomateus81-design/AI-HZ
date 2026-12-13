@@ -44,7 +44,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Android (JDK 17)
+    name: Build Android APK (JDK 17)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -89,15 +89,15 @@ jobs:
             gradle --no-daemon assembleDebug
           fi
 
-      - name: Build Release APK and AAB
+      - name: Build Release APK
         id: build-release
         if: github.event_name == 'workflow_dispatch' && (inputs.build_type == 'release' || inputs.build_type == 'both')
         run: |
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
-            ./gradlew --no-daemon assembleRelease bundleRelease
+            ./gradlew --no-daemon assembleRelease
           else
-            gradle --no-daemon assembleRelease bundleRelease
+            gradle --no-daemon assembleRelease
           fi
 
       - name: Upload APK
@@ -106,14 +106,5 @@ jobs:
         with:
           name: android-apk-${{ github.run_number }}
           path: app/build/outputs/apk/**/*.apk
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Upload AAB
-        if: success() && github.event_name == 'workflow_dispatch' && (inputs.build_type == 'release' || inputs.build_type == 'both')
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-aab-${{ github.run_number }}
-          path: app/build/outputs/bundle/**/*.aab
           if-no-files-found: warn
           retention-days: 14
