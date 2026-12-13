@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
                 var capturePending by remember { mutableStateOf(false) }
                 var captureActive by remember { mutableStateOf(false) }
                 var overlayRunning by remember { mutableStateOf(false) }
+                var autonomyEnabled by remember { mutableStateOf(false) }
                 val scope = rememberCoroutineScope()
                 val prefs = remember {
                     getSharedPreferences(
@@ -103,9 +104,23 @@ class MainActivity : ComponentActivity() {
                 DisposableEffect(context, apiKey) {
                     val receiver = object : BroadcastReceiver() {
                         override fun onReceive(ctx: Context?, intent: Intent?) {
+                            if (intent?.action == AutonomyCore.ACTION_MODE_CHANGED) {
+                                autonomyEnabled = AutonomyCore.isEnabled(context)
+                                analysis = if (autonomyEnabled) {
+                                    "Análise autônoma ativada. Aguardando o próximo quadro."
+                                } else {
+                                    "Análise pausada. O controle permanece com você."
+                                }
+                                getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                                    .edit().putString(OverlayService.KEY_ANALYSIS, analysis).apply()
+                                return
+                            }
+
                             val bytes = intent?.getByteArrayExtra(ScreenCaptureService.EXTRA_IMAGE_BYTES)
                             val error = intent?.getStringExtra(ScreenCaptureService.EXTRA_ERROR_MESSAGE)
                             capturePending = false
+                            autonomyEnabled = AutonomyCore.isEnabled(context)
+                            if (!autonomyEnabled) return
                             if (!error.isNullOrBlank()) {
                                 captureActive = false
                                 analysis = error
@@ -120,9 +135,11 @@ class MainActivity : ComponentActivity() {
                                 scope.launch {
                                     try {
                                         val resultText = withContext(Dispatchers.IO) { analyzeGroqImage(apiKey, bytes) }
-                                        analysis = resultText
-                                        getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
-                                            .edit().putString(OverlayService.KEY_ANALYSIS, resultText).apply()
+                                        if (AutonomyCore.isEnabled(context)) {
+                                            analysis = resultText
+                                            getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                                                .edit().putString(OverlayService.KEY_ANALYSIS, resultText).apply()
+                                        }
                                     } finally {
                                         busy = false
                                     }
@@ -132,7 +149,9 @@ class MainActivity : ComponentActivity() {
                                 .edit().putString(OverlayService.KEY_ANALYSIS, analysis).apply()
                         }
                     }
-                    val filter = IntentFilter(ScreenCaptureService.ACTION_IMAGE_READY)
+                    val filter = IntentFilter(ScreenCaptureService.ACTION_IMAGE_READY).apply {
+                        addAction(AutonomyCore.ACTION_MODE_CHANGED)
+                    }
                     if (android.os.Build.VERSION.SDK_INT >= 33) {
                         context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
                     } else {
@@ -147,6 +166,7 @@ class MainActivity : ComponentActivity() {
                     keyboardMonitorEnabled = prefs.getBoolean("monitor_enabled", true)
                     overlayRunning = Settings.canDrawOverlays(context) &&
                         getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE).getBoolean("enabled", false)
+                    autonomyEnabled = AutonomyCore.isEnabled(context)
                     while (true) {
                         lastKey = prefs.getString(
                             com.zyon.horizonte.input.ExternalKeyboardAccessibilityService.LAST_KEY,
@@ -234,6 +254,7 @@ class MainActivity : ComponentActivity() {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("IA de direção · Groq", style = MaterialTheme.typography.titleMedium)
                                 Text("Modelo de visão: qwen/qwen3.8-27b")
+                                Text(if (autonomyEnabled) "Modo: análise autônoma ativa" else "Modo: pausado — toque em RETOMAR IA na sobreposição.")
                                 OutlinedTextField(
                                     value = apiKey,
                                     onValueChange = { apiKey = it.trim() },
@@ -298,7 +319,7 @@ class MainActivity : ComponentActivity() {
                                 ) { Text("Parar captura contínua") }
                                 Text(if (captureActive) "Status: captura ativa · intervalo de 10 segundos" else "Status: pausada", style = MaterialTheme.typography.bodySmall)
                                 Text(analysis, style = MaterialTheme.typography.bodyMedium)
-                                Text("A captura inclui o que estiver visível na tela enquanto estiver ativa. O Android mostra uma notificação persistente; pare a captura quando terminar. A IA fornece recomendações em texto e não toca nem controla o jogo.")
+                                Text("A captura inclui o que estiver visível na tela enquanto estiver ativa. O botão flutuante PAUSAR IA / RETOMAR IA controla o processamento dos quadros. No modo pausado, os quadros são descartados localmente e não enviados à Groq. Esta versão analisa o jogo, mas não controla o personagem.")
                             }
                         }
 
