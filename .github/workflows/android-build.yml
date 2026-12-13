@@ -1,0 +1,117 @@
+name: Android Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Tipo de compilação"
+        required: true
+        default: debug
+        type: choice
+        options:
+          - debug
+          - release
+          - both
+  push:
+    branches: [main]
+    paths:
+      - "**/*.kt"
+      - "**/*.java"
+      - "**/*.kts"
+      - "**/*.gradle"
+      - "gradle.properties"
+      - "gradle/**"
+      - "app/src/**"
+      - ".github/workflows/android-build.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "**/*.kt"
+      - "**/*.java"
+      - "**/*.kts"
+      - "**/*.gradle"
+      - "gradle.properties"
+      - "gradle/**"
+      - "app/src/**"
+      - ".github/workflows/android-build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Android (JDK 17)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Validate Android project
+        run: |
+          test -f settings.gradle -o -f settings.gradle.kts || {
+            echo "::error::Não encontrei settings.gradle ou settings.gradle.kts na raiz."
+            exit 1
+          }
+          test -f build.gradle -o -f build.gradle.kts || {
+            echo "::error::Não encontrei build.gradle ou build.gradle.kts na raiz."
+            exit 1
+          }
+
+      - name: Build Debug APK
+        if: github.event_name != 'workflow_dispatch' || inputs.build_type == 'debug' || inputs.build_type == 'both'
+        run: |
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew --no-daemon assembleDebug
+          else
+            gradle --no-daemon assembleDebug
+          fi
+
+      - name: Build Release APK and AAB
+        if: github.event_name == 'workflow_dispatch' && (inputs.build_type == 'release' || inputs.build_type == 'both')
+        run: |
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew --no-daemon assembleRelease bundleRelease
+          else
+            gradle --no-daemon assembleRelease bundleRelease
+          fi
+
+      - name: Upload APK
+        if: always() && (success() || steps.build-debug.outcome == 'success' || steps.build-release.outcome == 'success')
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk-${{ github.run_number }}
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload AAB
+        if: success() && github.event_name == 'workflow_dispatch' && (inputs.build_type == 'release' || inputs.build_type == 'both')
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-aab-${{ github.run_number }}
+          path: app/build/outputs/bundle/**/*.aab
+          if-no-files-found: warn
+          retention-days: 14
