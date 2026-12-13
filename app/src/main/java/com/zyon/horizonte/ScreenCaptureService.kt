@@ -73,6 +73,8 @@ class ScreenCaptureService : Service() {
                 val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
                 try {
                     if (!stopped && SystemClock.elapsedRealtime() >= nextCaptureAt) {
+                        nextCaptureAt = SystemClock.elapsedRealtime() + CAPTURE_INTERVAL_MS
+                        if (AutonomyCore.isEnabled(this@ScreenCaptureService)) {
                         val plane = image.planes[0]
                         val buffer = plane.buffer
                         val pixelStride = plane.pixelStride
@@ -88,8 +90,8 @@ class ScreenCaptureService : Service() {
                         val output = ByteArrayOutputStream()
                         bitmap.compress(Bitmap.CompressFormat.JPEG, 70, output)
                         bitmap.recycle()
-                        nextCaptureAt = SystemClock.elapsedRealtime() + CAPTURE_INTERVAL_MS
                         sendImage(output.toByteArray())
+                        }
                     }
                 } catch (_: Exception) {
                     sendFailure("Falha ao processar uma captura de tela.")
