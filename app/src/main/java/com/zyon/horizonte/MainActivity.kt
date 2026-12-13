@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +62,7 @@ class MainActivity : ComponentActivity() {
                 var analysis by remember { mutableStateOf("Nenhuma análise realizada.") }
                 var busy by remember { mutableStateOf(false) }
                 var capturePending by remember { mutableStateOf(false) }
+                var overlayRunning by remember { mutableStateOf(false) }
                 val scope = rememberCoroutineScope()
                 val prefs = remember {
                     getSharedPreferences(
@@ -66,6 +70,7 @@ class MainActivity : ComponentActivity() {
                         MODE_PRIVATE
                     )
                 }
+                val scrollState = rememberScrollState()
 
                 val captureLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.StartActivityForResult()
@@ -102,13 +107,15 @@ class MainActivity : ComponentActivity() {
                                 busy = true
                                 analysis = "Imagem capturada. Enviando para análise visual…"
                                 scope.launch {
-                                    val resultText = withContext(Dispatchers.IO) {
-                                        analyzeGroqImage(apiKey, bytes)
-                                    }
+                                    val resultText = withContext(Dispatchers.IO) { analyzeGroqImage(apiKey, bytes) }
                                     analysis = resultText
+                                    getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                                        .edit().putString(OverlayService.KEY_ANALYSIS, resultText).apply()
                                     busy = false
                                 }
                             }
+                            getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                                .edit().putString(OverlayService.KEY_ANALYSIS, analysis).apply()
                         }
                     }
                     val filter = IntentFilter(ScreenCaptureService.ACTION_IMAGE_READY)
@@ -123,6 +130,8 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(Unit) {
                     apiKey = runCatching { securePrefs().getString("groq_api_key", "") ?: "" }.getOrDefault("")
+                    overlayRunning = Settings.canDrawOverlays(context) &&
+                        getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE).getBoolean("enabled", false)
                     while (true) {
                         lastKey = prefs.getString(
                             com.zyon.horizonte.input.ExternalKeyboardAccessibilityService.LAST_KEY,
@@ -134,14 +143,14 @@ class MainActivity : ComponentActivity() {
 
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        modifier = Modifier.fillMaxSize().verticalScroll(scrollState).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text("Horizonte Auto Helper", style = MaterialTheme.typography.headlineSmall)
                         Text("Teclado físico USB OTG · WASD")
 
                         Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Monitor do teclado", style = MaterialTheme.typography.titleMedium)
                                 Text("Última tecla observada: $lastKey")
                                 Text("W: frente   A: esquerda   S: trás   D: direita")
@@ -153,7 +162,42 @@ class MainActivity : ComponentActivity() {
                         ) { Text("Abrir configurações de acessibilidade") }
 
                         Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Sobreposição flutuante", style = MaterialTheme.typography.titleMedium)
+                                Text("Mostra a resposta mais recente da IA e o indicador WASD por cima do jogo. Arraste os dois elementos para reposicionar.")
+                                Button(
+                                    onClick = {
+                                        if (!Settings.canDrawOverlays(context)) {
+                                            val intent = Intent(
+                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                Uri.parse("package:${context.packageName}")
+                                            )
+                                            context.startActivity(intent)
+                                        } else {
+                                            context.startService(Intent(context, OverlayService::class.java))
+                                            getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                                                .edit().putBoolean("enabled", true).putString(
+                                                    OverlayService.KEY_ANALYSIS, analysis
+                                                ).apply()
+                                            overlayRunning = true
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(if (overlayRunning) "Sobreposição ativada" else "Ativar sobreposição") }
+                                Button(
+                                    onClick = {
+                                        stopService(Intent(context, OverlayService::class.java))
+                                        getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                                            .edit().putBoolean("enabled", false).apply()
+                                        overlayRunning = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Ocultar sobreposição") }
+                            }
+                        }
+
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("IA de direção · Groq", style = MaterialTheme.typography.titleMedium)
                                 Text("Modelo de visão: qwen/qwen3.8-27b")
                                 OutlinedTextField(
@@ -197,9 +241,9 @@ class MainActivity : ComponentActivity() {
                         }
 
                         Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("Análise visual da tela", style = MaterialTheme.typography.titleMedium)
-                                Text("Depois de confirmar a permissão do Android, você terá 10 segundos para voltar ao jogo. Em seguida, uma única imagem será enviada à Groq para análise.")
+                                Text("Depois de confirmar a permissão do Android, volte ao jogo. A captura acontece uma única vez após 10 segundos.")
                                 Button(
                                     onClick = {
                                         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -213,15 +257,19 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        Text("Comando salvo para uso manual", style = MaterialTheme.typography.titleMedium)
-                        Text("/vprofissao")
-                        Button(
-                            onClick = {
-                                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Comando de profissão", "/vprofissao"))
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Copiar /vprofissao") }
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Comando salvo para uso manual", style = MaterialTheme.typography.titleMedium)
+                                Text("/vprofissao")
+                                Button(
+                                    onClick = {
+                                        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Comando de profissão", "/vprofissao"))
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Copiar /vprofissao") }
+                            }
+                        }
                     }
                 }
             }
@@ -252,9 +300,8 @@ class MainActivity : ComponentActivity() {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code in 200..299) {
-                "Conexão com a Groq estabelecida! Modelo respondeu corretamente."
-            } else {
+            if (code in 200..299) "Conexão com a Groq estabelecida! Modelo respondeu corretamente."
+            else {
                 val message = runCatching { JSONObject(response).optJSONObject("error")?.optString("message") }.getOrNull()
                 "Erro HTTP $code: ${message?.takeIf { it.isNotBlank() } ?: "verifique a chave e o acesso ao modelo"}"
             }
@@ -284,7 +331,6 @@ class MainActivity : ComponentActivity() {
                     put("content", content)
                 }))
             }.toString()
-
             connection = (URL("https://api.groq.com/openai/v1/chat/completions").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 20000
