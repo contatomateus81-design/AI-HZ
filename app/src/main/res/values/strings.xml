@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Horizonte Auto Helper</string>
+    <string name="accessibility_description">Monitora teclas de um teclado físico para exibir o estado da conexão. As teclas não são bloqueadas nem reenviadas.</string>
+</resources>
