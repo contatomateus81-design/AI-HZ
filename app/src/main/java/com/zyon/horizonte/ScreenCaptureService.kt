@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import java.io.ByteArrayOutputStream
@@ -27,10 +28,19 @@ class ScreenCaptureService : Service() {
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var workerThread: HandlerThread? = null
-    private var finished = false
+    @Volatile private var stopped = false
+    private var nextCaptureAt = 0L
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopCapture()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        if (projection != null) return START_NOT_STICKY
         startCaptureForeground()
+
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         val resultData = if (Build.VERSION.SDK_INT >= 33) {
             intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
@@ -39,7 +49,7 @@ class ScreenCaptureService : Service() {
             intent?.getParcelableExtra(EXTRA_RESULT_DATA)
         }
         if (resultData == null) {
-            sendFailure()
+            sendFailure("Permissão de captura ausente.")
             stopCapture()
             stopSelf()
             return START_NOT_STICKY
@@ -54,35 +64,37 @@ class ScreenCaptureService : Service() {
 
             workerThread = HandlerThread("screen-capture").also { it.start() }
             val handler = Handler(workerThread!!.looper)
-            imageReader = ImageReader.newInstance(metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 2)
+            imageReader = ImageReader.newInstance(
+                metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 2
+            )
+            nextCaptureAt = SystemClock.elapsedRealtime() + CAPTURE_INTERVAL_MS
+
             imageReader!!.setOnImageAvailableListener({ reader ->
-                if (finished) return@setOnImageAvailableListener
                 val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
                 try {
-                    val plane = image.planes[0]
-                    val buffer = plane.buffer
-                    val pixelStride = plane.pixelStride
-                    val rowPadding = plane.rowStride - pixelStride * image.width
-                    val paddedBitmap = Bitmap.createBitmap(
-                        image.width + rowPadding / pixelStride,
-                        image.height,
-                        Bitmap.Config.ARGB_8888
-                    )
-                    paddedBitmap.copyPixelsFromBuffer(buffer)
-                    val bitmap = Bitmap.createBitmap(paddedBitmap, 0, 0, image.width, image.height)
-                    paddedBitmap.recycle()
-                    val output = ByteArrayOutputStream()
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 75, output)
-                    bitmap.recycle()
-                    finished = true
-                    sendImage(output.toByteArray())
+                    if (!stopped && SystemClock.elapsedRealtime() >= nextCaptureAt) {
+                        val plane = image.planes[0]
+                        val buffer = plane.buffer
+                        val pixelStride = plane.pixelStride
+                        val rowPadding = plane.rowStride - pixelStride * image.width
+                        val paddedBitmap = Bitmap.createBitmap(
+                            image.width + rowPadding / pixelStride,
+                            image.height,
+                            Bitmap.Config.ARGB_8888
+                        )
+                        paddedBitmap.copyPixelsFromBuffer(buffer)
+                        val bitmap = Bitmap.createBitmap(paddedBitmap, 0, 0, image.width, image.height)
+                        paddedBitmap.recycle()
+                        val output = ByteArrayOutputStream()
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, 70, output)
+                        bitmap.recycle()
+                        nextCaptureAt = SystemClock.elapsedRealtime() + CAPTURE_INTERVAL_MS
+                        sendImage(output.toByteArray())
+                    }
                 } catch (_: Exception) {
-                    finished = true
-                    sendFailure()
+                    sendFailure("Falha ao processar uma captura de tela.")
                 } finally {
                     image.close()
-                    stopCapture()
-                    stopSelf()
                 }
             }, handler)
 
@@ -93,9 +105,9 @@ class ScreenCaptureService : Service() {
                 }
             }, handler)
 
-            // Dá tempo para a pessoa voltar ao jogo depois de confirmar a permissão.
+            // Aguarda 10 segundos para a pessoa retornar ao jogo antes da primeira imagem.
             handler.postDelayed({
-                if (!finished && projection != null) {
+                if (!stopped && projection != null) {
                     virtualDisplay = projection!!.createVirtualDisplay(
                         "HorizonteAutoHelperCapture",
                         metrics.widthPixels,
@@ -107,9 +119,9 @@ class ScreenCaptureService : Service() {
                         handler
                     )
                 }
-            }, 10000L)
-        } catch (_: Exception) {
-            sendFailure()
+            }, CAPTURE_INTERVAL_MS)
+        } catch (e: Exception) {
+            sendFailure("Não foi possível iniciar a captura: ${e.localizedMessage ?: "erro desconhecido"}")
             stopCapture()
             stopSelf()
         }
@@ -119,7 +131,9 @@ class ScreenCaptureService : Service() {
     private fun startCaptureForeground() {
         val channelId = "screen_capture"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(channelId, "Captura de tela", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(
+                channelId, "Captura contínua da tela", NotificationManager.IMPORTANCE_LOW
+            )
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
         val openApp = PendingIntent.getActivity(
@@ -133,34 +147,47 @@ class ScreenCaptureService : Service() {
             Notification.Builder(this)
         }
         val notification = builder.setContentTitle("Horizonte Auto Helper")
-            .setContentText("Capturando uma imagem após sua autorização.")
+            .setContentText("Captura visual ativa: uma imagem a cada 10 segundos.")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentIntent(openApp)
             .setOngoing(true)
             .build()
 
         if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(41, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            startForeground(
+                41, notification,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            )
         } else {
             startForeground(41, notification)
         }
     }
 
     private fun sendImage(bytes: ByteArray) {
-        sendBroadcast(Intent(ACTION_IMAGE_READY).setPackage(packageName).putExtra(EXTRA_IMAGE_BYTES, bytes))
+        sendBroadcast(
+            Intent(ACTION_IMAGE_READY).setPackage(packageName)
+                .putExtra(EXTRA_IMAGE_BYTES, bytes)
+        )
     }
 
-    private fun sendFailure() {
-        sendBroadcast(Intent(ACTION_IMAGE_READY).setPackage(packageName))
+    private fun sendFailure(message: String) {
+        sendBroadcast(
+            Intent(ACTION_IMAGE_READY).setPackage(packageName)
+                .putExtra(EXTRA_ERROR_MESSAGE, message)
+        )
     }
 
     private fun stopCapture() {
+        if (stopped) return
+        stopped = true
         runCatching { virtualDisplay?.release() }
         virtualDisplay = null
+        runCatching { imageReader?.setOnImageAvailableListener(null, null) }
         runCatching { imageReader?.close() }
         imageReader = null
-        runCatching { projection?.stop() }
+        val activeProjection = projection
         projection = null
+        runCatching { activeProjection?.stop() }
         workerThread?.quitSafely()
         workerThread = null
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -175,8 +202,11 @@ class ScreenCaptureService : Service() {
 
     companion object {
         const val ACTION_IMAGE_READY = "com.zyon.horizonte.SCREEN_IMAGE_READY"
+        const val ACTION_STOP = "com.zyon.horizonte.STOP_SCREEN_CAPTURE"
         const val EXTRA_RESULT_CODE = "capture_result_code"
         const val EXTRA_RESULT_DATA = "capture_result_data"
         const val EXTRA_IMAGE_BYTES = "capture_image_bytes"
+        const val EXTRA_ERROR_MESSAGE = "capture_error_message"
+        private const val CAPTURE_INTERVAL_MS = 10_000L
     }
 }
