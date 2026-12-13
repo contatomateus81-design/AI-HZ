@@ -25,6 +25,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -57,6 +58,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 val context = LocalContext.current
                 var lastKey by remember { mutableStateOf("Aguardando tecla…") }
+                var keyboardMonitorEnabled by remember { mutableStateOf(true) }
                 var apiKey by remember { mutableStateOf("") }
                 var status by remember { mutableStateOf("API Groq não testada.") }
                 var analysis by remember { mutableStateOf("Nenhuma análise realizada.") }
@@ -130,6 +132,7 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(Unit) {
                     apiKey = runCatching { securePrefs().getString("groq_api_key", "") ?: "" }.getOrDefault("")
+                    keyboardMonitorEnabled = prefs.getBoolean("monitor_enabled", true)
                     overlayRunning = Settings.canDrawOverlays(context) &&
                         getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE).getBoolean("enabled", false)
                     while (true) {
@@ -153,7 +156,26 @@ class MainActivity : ComponentActivity() {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Monitor do teclado", style = MaterialTheme.typography.titleMedium)
                                 Text("Última tecla observada: $lastKey")
-                                Text("W: frente   A: esquerda   S: trás   D: direita")
+                                Text("W/A/S/D e setas: o teclado é encaminhado diretamente ao jogo quando ele oferece suporte.")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(if (keyboardMonitorEnabled) "Monitor ativo" else "Monitor pausado")
+                                    Switch(
+                                        checked = keyboardMonitorEnabled,
+                                        onCheckedChange = { enabled ->
+                                            keyboardMonitorEnabled = enabled
+                                            prefs.edit().putBoolean("monitor_enabled", enabled).apply()
+                                            if (!enabled) {
+                                                listOf("W", "A", "S", "D", "UP", "DOWN", "LEFT", "RIGHT", "SPACE").forEach {
+                                                    prefs.edit().putBoolean("pressed_$it", false).apply()
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                                Text("O monitor não injeta teclas nem toca na tela. Desconectar o teclado interrompe a entrada física; desligar o monitor pausa apenas o diagnóstico.")
                             }
                         }
                         Button(
