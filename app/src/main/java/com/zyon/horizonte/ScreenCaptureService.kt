@@ -93,16 +93,21 @@ class ScreenCaptureService : Service() {
                 }
             }, handler)
 
-            virtualDisplay = projection!!.createVirtualDisplay(
-                "HorizonteAutoHelperCapture",
-                metrics.widthPixels,
-                metrics.heightPixels,
-                metrics.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                imageReader!!.surface,
-                null,
-                handler
-            )
+            // Dá tempo para a pessoa voltar ao jogo depois de confirmar a permissão.
+            handler.postDelayed({
+                if (!finished && projection != null) {
+                    virtualDisplay = projection!!.createVirtualDisplay(
+                        "HorizonteAutoHelperCapture",
+                        metrics.widthPixels,
+                        metrics.heightPixels,
+                        metrics.densityDpi,
+                        DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                        imageReader!!.surface,
+                        null,
+                        handler
+                    )
+                }
+            }, 10000L)
         } catch (_: Exception) {
             sendFailure()
             stopCapture()
