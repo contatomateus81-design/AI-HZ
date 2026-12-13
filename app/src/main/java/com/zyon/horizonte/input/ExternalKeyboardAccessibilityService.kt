@@ -33,7 +33,6 @@ class ExternalKeyboardAccessibilityService : AccessibilityService() {
         when (event.action) {
             KeyEvent.ACTION_DOWN -> prefs.edit().putBoolean("pressed_$key", true).apply()
             KeyEvent.ACTION_UP -> prefs.edit().putBoolean("pressed_$key", false).apply()
-            KeyEvent.ACTION_CANCEL -> prefs.edit().putBoolean("pressed_$key", false).apply()
         }
 
         // Crucial: false deixa o Android encaminhar a tecla ao app em primeiro plano.
