@@ -35,7 +35,7 @@ class ExternalKeyboardAccessibilityService : AccessibilityService() {
         if (label != null) {
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> prefs.edit().putBoolean("pressed_$label", true).apply()
-                KeyEvent.ACTION_UP, KeyEvent.ACTION_CANCEL -> prefs.edit().putBoolean("pressed_$label", false).apply()
+                KeyEvent.ACTION_UP -> prefs.edit().putBoolean("pressed_$label", false).apply()
             }
         }
         return false
