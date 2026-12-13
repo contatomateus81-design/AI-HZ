@@ -23,6 +23,7 @@ class OverlayService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var chatView: TextView? = null
     private var keyboardView: View? = null
+    private var autonomyView: TextView? = null
     private var keyViews = mutableMapOf<String, TextView>()
     private var chatParams: WindowManager.LayoutParams? = null
     private var keysParams: WindowManager.LayoutParams? = null
@@ -39,6 +40,7 @@ class OverlayService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         createChatBubble()
         createKeyboard()
+        createAutonomyToggle()
         handler.post(refresh)
     }
 
@@ -72,6 +74,31 @@ class OverlayService : Service() {
         chatParams = params(dp(270), WindowManager.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END, dp(12), dp(90))
         windowManager.addView(bubble, chatParams)
         makeDraggable(bubble, chatParams!!)
+    }
+
+    private fun createAutonomyToggle() {
+        val toggle = TextView(this).apply {
+            text = "RETOMAR IA"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            background = rounded(Color.rgb(35, 105, 75), dp(18))
+            contentDescription = "Alternar análise autônoma"
+            setOnClickListener {
+                AutonomyCore.setEnabled(this@OverlayService, !AutonomyCore.isEnabled(this@OverlayService))
+                refreshOverlay()
+            }
+        }
+        autonomyView = toggle
+        val toggleParams = params(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.START,
+            dp(12),
+            dp(32)
+        )
+        windowManager.addView(toggle, toggleParams)
     }
 
     private fun createKeyboard() {
@@ -120,6 +147,14 @@ class OverlayService : Service() {
         val answer = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_ANALYSIS, "").orEmpty()
         chatView?.text = if (answer.isBlank()) "IA: aguardando análise…" else "IA · $answer"
+        val autonomyEnabled = AutonomyCore.isEnabled(this)
+        autonomyView?.apply {
+            text = if (autonomyEnabled) "PAUSAR IA" else "RETOMAR IA"
+            background = rounded(
+                if (autonomyEnabled) Color.rgb(150, 75, 38) else Color.rgb(35, 105, 75),
+                dp(18)
+            )
+        }
         keyViews.forEach { (label, view) ->
             val pressed = prefs.getBoolean("pressed_$label", false)
             view.background = rounded(
@@ -168,7 +203,9 @@ class OverlayService : Service() {
         handler.removeCallbacks(refresh)
         runCatching { chatView?.let { windowManager.removeView(it) } }
         runCatching { keyboardView?.let { windowManager.removeView(it) } }
+        runCatching { autonomyView?.let { windowManager.removeView(it) } }
         keyboardView = null
+        autonomyView = null
         chatView = null
         keyViews.clear()
         super.onDestroy()
