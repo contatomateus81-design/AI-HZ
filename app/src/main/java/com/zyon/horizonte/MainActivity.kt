@@ -199,7 +199,7 @@ class MainActivity : ComponentActivity() {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("Análise visual da tela", style = MaterialTheme.typography.titleMedium)
-                                Text("A captura só começa depois que você tocar no botão e aceitar a confirmação do Android. Uma imagem será enviada à Groq para análise.")
+                                Text("Depois de confirmar a permissão do Android, você terá 10 segundos para voltar ao jogo. Em seguida, uma única imagem será enviada à Groq para análise.")
                                 Button(
                                     onClick = {
                                         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
