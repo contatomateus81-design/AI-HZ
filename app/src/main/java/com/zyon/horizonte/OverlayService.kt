@@ -22,6 +22,7 @@ class OverlayService : Service() {
     private lateinit var windowManager: WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private var chatView: TextView? = null
+    private var keyboardView: View? = null
     private var keyViews = mutableMapOf<String, TextView>()
     private var chatParams: WindowManager.LayoutParams? = null
     private var keysParams: WindowManager.LayoutParams? = null
@@ -90,6 +91,7 @@ class OverlayService : Service() {
         outer.addView(top)
         outer.addView(bottom)
         keysParams = params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START, dp(12), dp(34))
+        keyboardView = outer
         windowManager.addView(outer, keysParams)
         makeDraggable(outer, keysParams!!)
     }
@@ -165,7 +167,8 @@ class OverlayService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(refresh)
         runCatching { chatView?.let { windowManager.removeView(it) } }
-        // The keyboard container is removed by the window manager when the service process stops.
+        runCatching { keyboardView?.let { windowManager.removeView(it) } }
+        keyboardView = null
         chatView = null
         keyViews.clear()
         super.onDestroy()
