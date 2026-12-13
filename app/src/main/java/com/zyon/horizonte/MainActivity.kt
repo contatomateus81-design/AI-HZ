@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
                 var analysis by remember { mutableStateOf("Nenhuma análise realizada.") }
                 var busy by remember { mutableStateOf(false) }
                 var capturePending by remember { mutableStateOf(false) }
+                var captureActive by remember { mutableStateOf(false) }
                 var overlayRunning by remember { mutableStateOf(false) }
                 val scope = rememberCoroutineScope()
                 val prefs = remember {
@@ -81,15 +82,17 @@ class MainActivity : ComponentActivity() {
                     val data = result.data
                     if (result.resultCode == Activity.RESULT_OK && data != null) {
                         capturePending = true
-                        analysis = "Capturando a tela autorizada…"
+                        analysis = "Permissão concedida. Preparando análise contínua…"
                         val serviceIntent = Intent(context, ScreenCaptureService::class.java).apply {
                             putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
                             putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
                         }
                         try {
                             context.startForegroundService(serviceIntent)
+                            captureActive = true
                         } catch (e: Exception) {
                             capturePending = false
+                            captureActive = false
                             analysis = "Não foi possível iniciar a captura: ${e.localizedMessage}"
                         }
                     } else {
@@ -101,20 +104,28 @@ class MainActivity : ComponentActivity() {
                     val receiver = object : BroadcastReceiver() {
                         override fun onReceive(ctx: Context?, intent: Intent?) {
                             val bytes = intent?.getByteArrayExtra(ScreenCaptureService.EXTRA_IMAGE_BYTES)
+                            val error = intent?.getStringExtra(ScreenCaptureService.EXTRA_ERROR_MESSAGE)
                             capturePending = false
-                            if (bytes == null || bytes.isEmpty()) {
-                                analysis = "Não foi possível obter a imagem da tela."
+                            if (!error.isNullOrBlank()) {
+                                captureActive = false
+                                analysis = error
+                            } else if (bytes == null || bytes.isEmpty()) {
+                                captureActive = false
+                                analysis = "A captura foi interrompida ou não retornou uma imagem."
                             } else if (!apiKey.startsWith("gsk_")) {
-                                analysis = "Imagem capturada, mas informe e salve uma API Key Groq válida antes de analisar."
-                            } else {
+                                analysis = "Captura ativa. Informe e salve uma API Key Groq válida para receber as análises."
+                            } else if (!busy) {
                                 busy = true
-                                analysis = "Imagem capturada. Enviando para análise visual…"
+                                analysis = "Novo quadro recebido. A IA está analisando…"
                                 scope.launch {
-                                    val resultText = withContext(Dispatchers.IO) { analyzeGroqImage(apiKey, bytes) }
-                                    analysis = resultText
-                                    getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
-                                        .edit().putString(OverlayService.KEY_ANALYSIS, resultText).apply()
-                                    busy = false
+                                    try {
+                                        val resultText = withContext(Dispatchers.IO) { analyzeGroqImage(apiKey, bytes) }
+                                        analysis = resultText
+                                        getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                                            .edit().putString(OverlayService.KEY_ANALYSIS, resultText).apply()
+                                    } finally {
+                                        busy = false
+                                    }
                                 }
                             }
                             getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
@@ -265,18 +276,29 @@ class MainActivity : ComponentActivity() {
 
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Análise visual da tela", style = MaterialTheme.typography.titleMedium)
-                                Text("Depois de confirmar a permissão do Android, volte ao jogo. A captura acontece uma única vez após 10 segundos.")
+                                Text("Análise visual contínua", style = MaterialTheme.typography.titleMedium)
+                                Text("Com sua autorização do Android, o app captura a tela a cada 10 segundos e envia o quadro mais recente para a Groq. Após autorizar, volte ao Horizonte.")
                                 Button(
                                     onClick = {
                                         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                                         captureLauncher.launch(manager.createScreenCaptureIntent())
                                     },
-                                    enabled = !busy && !capturePending,
+                                    enabled = !captureActive && !capturePending,
                                     modifier = Modifier.fillMaxWidth()
-                                ) { Text(if (capturePending) "Capturando…" else "Capturar e analisar tela") }
+                                ) { Text(if (capturePending) "Aguardando permissão…" else if (captureActive) "Análise contínua ativa" else "Iniciar análise a cada 10 s") }
+                                Button(
+                                    onClick = {
+                                        stopService(Intent(context, ScreenCaptureService::class.java))
+                                        captureActive = false
+                                        capturePending = false
+                                        analysis = "Análise contínua pausada pelo usuário."
+                                    },
+                                    enabled = captureActive || capturePending,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Parar captura contínua") }
+                                Text(if (captureActive) "Status: captura ativa · intervalo de 10 segundos" else "Status: pausada", style = MaterialTheme.typography.bodySmall)
                                 Text(analysis, style = MaterialTheme.typography.bodyMedium)
-                                Text("A IA fornece recomendações em texto. Ela não controla o veículo nem envia comandos ao jogo.")
+                                Text("A captura inclui o que estiver visível na tela enquanto estiver ativa. O Android mostra uma notificação persistente; pare a captura quando terminar. A IA fornece recomendações em texto e não toca nem controla o jogo.")
                             }
                         }
 
