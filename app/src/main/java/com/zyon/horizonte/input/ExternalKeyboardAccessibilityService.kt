@@ -7,9 +7,8 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 
 /**
- * Observa teclas físicas quando o Android encaminha eventos ao serviço.
- * Retornar false é essencial: o evento continua seu caminho normal até o app em foco.
- * Este serviço não injeta, simula nem reenvia eventos de teclado.
+ * Observa teclas físicas sem bloquear o encaminhamento normal ao app em foco.
+ * Não injeta, simula nem reenvia eventos.
  */
 class ExternalKeyboardAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
@@ -19,12 +18,25 @@ class ExternalKeyboardAccessibilityService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        val label = when (event.keyCode) {
+            KeyEvent.KEYCODE_W -> "W"
+            KeyEvent.KEYCODE_A -> "A"
+            KeyEvent.KEYCODE_S -> "S"
+            KeyEvent.KEYCODE_D -> "D"
+            else -> null
+        }
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (event.action == KeyEvent.ACTION_DOWN) {
-            getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit()
+            prefs.edit()
                 .putString(LAST_KEY, KeyLabels.label(event.keyCode))
                 .putLong(LAST_EVENT_AT, System.currentTimeMillis())
                 .apply()
+        }
+        if (label != null) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> prefs.edit().putBoolean("pressed_$label", true).apply()
+                KeyEvent.ACTION_UP, KeyEvent.ACTION_CANCEL -> prefs.edit().putBoolean("pressed_$label", false).apply()
+            }
         }
         return false
     }
