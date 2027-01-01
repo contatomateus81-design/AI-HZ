@@ -72,7 +72,8 @@
     "workspace:app/src/main/res/layout/activity_setup.xml",
     "workspace:app/src/main/res/layout/activity_settings.xml",
     "workspace:app/src/main/java/com/nyx/launcher/ui/ServerAdapter.kt",
-    "workspace:app/src/main/res/layout/item_server.xml"
+    "workspace:app/src/main/res/layout/item_server.xml",
+    "workspace:image/icon/ic_launcher.png"
   ],
   "history": []
 }

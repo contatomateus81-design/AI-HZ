@@ -3,8 +3,7 @@ package com.nyx.launcher.ui
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
-import android.widget.EditText
-import android.widget.Toast
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.nyx.launcher.R
 import com.nyx.launcher.core.DataCore
@@ -12,61 +11,39 @@ import com.nyx.launcher.core.GameCore
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var dataCore: DataCore
-    private lateinit var gameCore: GameCore
-
-    private lateinit var etPlayerNickname: EditText
-    private lateinit var btnLaunchGame: Button
-    private lateinit var btnServerList: Button
-    private lateinit var btnModManager: Button
+    private lateinit var btnPlay: Button
+    private lateinit var btnServers: Button
+    private lateinit var btnMods: Button
     private lateinit var btnSettings: Button
+    private lateinit var txtStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        dataCore = DataCore(this)
-        gameCore = GameCore(this)
+        DataCore.init(this)
 
-        initViews()
-        setupListeners()
-        loadPreferences()
-    }
-
-    private fun initViews() {
-        etPlayerNickname = findViewById(R.id.etPlayerNickname)
-        btnLaunchGame = findViewById(R.id.btnLaunchGame)
-        btnServerList = findViewById(R.id.btnServerList)
-        btnModManager = findViewById(R.id.btnModManager)
+        btnPlay = findViewById(R.id.btnPlay)
+        btnServers = findViewById(R.id.btnServers)
+        btnMods = findViewById(R.id.btnMods)
         btnSettings = findViewById(R.id.btnSettings)
-    }
+        txtStatus = findViewById(R.id.txtStatus)
 
-    private fun setupListeners() {
-        btnLaunchGame.setOnClickListener {
-            val nickname = etPlayerNickname.text.toString().trim()
-            if (nickname.isEmpty()) {
-                etPlayerNickname.error = "Digite um nickname válido"
-                Toast.makeText(this, "Por favor, insira seu Nickname!", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
+        updateStatus()
 
-            dataCore.saveNickname(nickname)
-
-            if (!gameCore.isEnvironmentReady()) {
-                Toast.makeText(this, "Ambiente do jogo não preparado!", Toast.LENGTH_LONG).show()
+        btnPlay.setOnClickListener {
+            if (!GameCore.isGameInstalled(this)) {
                 startActivity(Intent(this, SetupActivity::class.java))
-                return@setOnClickListener
+            } else {
+                GameCore.startGame(this)
             }
-
-            Toast.makeText(this, "Iniciando Nyx Launcher (SAMP)...", Toast.LENGTH_SHORT).show()
-            gameCore.launchGame(nickname, "127.0.0.1", "7777")
         }
 
-        btnServerList.setOnClickListener {
+        btnServers.setOnClickListener {
             startActivity(Intent(this, ServerListActivity::class.java))
         }
 
-        btnModManager.setOnClickListener {
+        btnMods.setOnClickListener {
             startActivity(Intent(this, ModsActivity::class.java))
         }
 
@@ -75,10 +52,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadPreferences() {
-        val savedNickname = dataCore.getSavedNickname()
-        if (savedNickname.isNotEmpty()) {
-            etPlayerNickname.setText(savedNickname)
+    override fun onResume() {
+        super.onResume()
+        updateStatus()
+    }
+
+    private fun updateStatus() {
+        if (GameCore.isGameInstalled(this)) {
+            txtStatus.text = getString(R.string.status_ready)
+            btnPlay.text = getString(R.string.btn_play)
+        } else {
+            txtStatus.text = getString(R.string.status_not_installed)
+            btnPlay.text = getString(R.string.btn_setup)
         }
     }
 }
