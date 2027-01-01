@@ -1,0 +1,12 @@
+<resources>
+    <color name="nyx_primary">#1A1C23</color>
+    <color name="nyx_primary_dark">#0F1015</color>
+    <color name="nyx_accent">#7C4DFF</color>
+    <color name="nyx_accent_secondary">#00E5FF</color>
+    <color name="nyx_background">#121318</color>
+    <color name="nyx_surface">#222530</color>
+    <color name="nyx_text_primary">#FFFFFF</color>
+    <color name="nyx_text_secondary">#9E9EA7</color>
+    <color name="nyx_success">#00E676</color>
+    <color name="nyx_error">#FF5252</color>
+</resources>

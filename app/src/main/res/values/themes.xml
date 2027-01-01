@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.NyxLauncher" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/nyx_primary</item>
+        <item name="colorPrimaryDark">@color/nyx_primary_dark</item>
+        <item name="colorAccent">@color/nyx_accent</item>
+        <item name="android:windowBackground">@color/nyx_background</item>
+        <item name="android:textColorPrimary">@color/nyx_text_primary</item>
+        <item name="android:textColorSecondary">@color/nyx_text_secondary</item>
+    </style>
+</resources>
