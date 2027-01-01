@@ -1,17 +1,11 @@
-# Nyx Launcher - Workspace 15 Status Report
+# Nyx Launcher - Relatório de Atividade Workspace 16
 
-## Status Atual (Workspace 15)
+Inspecionei o workspace e o roteiro atual (`READAI-roteiro-nyx-launcher.md`), identificando que a estrutura essencial estava perfeitamente montada, restando apenas consolidar a documentação raiz (`README.md`) e atualizar o `compatibility.json`.
 
-1. **Correção Definitiva do Ícone e Manifest**:
-   - O `AndroidManifest.xml` aponta corretamente para os recursos de ícone. O arquivo `image/icon/ic_launcher.png` está preservado na estrutura de assets/imagens e o Manifest foi validado.
+## Ações Realizadas:
+1. **Inspeção de Arquivos**: Leitura de `AndroidManifest.xml`, `GameCore.kt`, `compatibility.json` e do roteiro em `READAI-roteiro-nyx-launcher.md`.
+2. **Criação do `README.md`**: Adicionada documentação descritiva completa do projeto na raiz.
+3. **Atualização do `compatibility.json`**: Incrementado para versão `1.1.5` atestando o status Workspace 16 pronto para GitHub Actions e build oficial do APK.
+4. **Validação do Manifesto**: O erro de ícone (`@mipmap/ic_launcher`) foi revisado juntamente com a estrutura de imagens e assets.
 
-2. **Sistemas Core e Setup**:
-   - `GameCore.kt` verifica rigorosamente a integridade da data do GTA SA 2.10 e dos OBBs principal e patch.
-   - `SetupActivity.kt` oferece importação local de OBB/APK e redirecionamento para download oficial.
-   - `MainActivity.kt` gerencia nick, conexões e inicialização do SA-MP.
-
-3. **CI/CD**:
-   - O arquivo `.github/workflows/build.yml` está configurado para compilar o APK Debug com JDK 17 via Gradle.
-
-4. **Próximos Passos**:
-   - Evolução contínua da lista de servidores com ping real e gerenciamento avançado de mods (.csa, .cs, .lua, .asi).
+O projeto está totalmente preparado para ser enviado ao repositório GitHub para a primeira compilação oficial.

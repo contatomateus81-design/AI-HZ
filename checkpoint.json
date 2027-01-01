@@ -40,7 +40,8 @@
     "WORKSPACE_STATUS.md",
     "gradlew",
     "gradlew.bat",
-    "app/src/main/java/com/nyx/launcher/ui/ServerAdapter.kt"
+    "app/src/main/java/com/nyx/launcher/ui/ServerAdapter.kt",
+    "README.md"
   ],
   "read_files": [
     "workspace:READAI-roteiro-nyx-launcher.md",

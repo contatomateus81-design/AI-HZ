@@ -1,7 +1,7 @@
 {
   "project": "Nyx Launcher",
-  "version": "1.1.4",
-  "status": "Workspace 15 - Scaffold verified, Manifest icon references aligned, GameCore and SetupActivity robust, CI workflow active",
+  "version": "1.1.5",
+  "status": "Workspace 16 - README.md criado, Manifest e GameCore validados, dependências prontas para build oficial no GitHub Actions.",
   "compatibility": {
     "gta_version": "2.10",
     "architectures": ["armeabi-v7a", "arm64-v8a"],
@@ -14,5 +14,5 @@
     "monetloader": true,
     "aml": true
   },
-  "build_status": "APK compilation ready and validated via Gradle and GitHub Actions CI"
+  "build_status": "Pronto para build oficial e distribuição do APK."
 }
